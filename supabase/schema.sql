@@ -62,15 +62,15 @@ revoke all on hat_people, hat_pins, hat_ideas, hat_settings, hat_pairs, hat_fail
 
 -- ---------- helpers (not callable from the web page) ----------
 create or replace function _hat_err(msg text, st int) returns jsonb
-language sql immutable as $$ select jsonb_build_object('error', msg, 'status', st) $$;
+language sql immutable set search_path = public as $$ select jsonb_build_object('error', msg, 'status', st) $$;
 
 create or replace function _hat_emojis() returns text[]
-language sql immutable as $$
+language sql immutable set search_path = public as $$
   select array['🎅','🤶','🧝','🦌','⛄','🎄','🍪','🥛','🎁','🔔','🐧','🧸','🍭','🌟','❄️','🐻‍❄️','🦊','🐶','🐱','🦄','🚀','🏈','⚾','🎮']
 $$;
 
 create or replace function _hat_clean(s text, n int) returns text
-language sql immutable as $$ select left(btrim(regexp_replace(coalesce(s, ''), '[[:cntrl:]]', ' ', 'g')), n) $$;
+language sql immutable set search_path = public as $$ select left(btrim(regexp_replace(coalesce(s, ''), '[[:cntrl:]]', ' ', 'g')), n) $$;
 
 create or replace function _hat_locked(k text) returns text
 language plpgsql security definer set search_path = public as $$

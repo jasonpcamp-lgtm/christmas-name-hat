@@ -1,11 +1,8 @@
-// 🎩 Christmas Name Hat — connection settings.
-// Supabase → Project Settings → API (or "API Keys"):
-//   supabaseUrl: the Project URL, e.g. https://abcdxyz.supabase.co
-//   supabaseKey: the publishable key (sb_publishable_…) or the legacy "anon public" key.
-// These two values are meant to be public. The database only lets the page call
-// the hat_* functions, which check PINs on the server. NEVER put the
-// service_role / secret key here.
+// 🎩 Christmas Name Hat — connection settings (Supabase project "jasonpcamp-lgtm's Project").
+// These two values are meant to be public: the database only lets the page call
+// the hat_* functions, which check PINs on the server.
+// NEVER put the service_role / secret key here.
 window.HAT_CONFIG = {
-  supabaseUrl: "PASTE_PROJECT_URL_HERE",
-  supabaseKey: "PASTE_PUBLISHABLE_KEY_HERE",
+  supabaseUrl: "https://xvfgvsdgqaeorjhfzutw.supabase.co",
+  supabaseKey: "sb_publishable_cpjGBObZqkM1A-_dHju7Aw_0eq9i6x9",
 };
