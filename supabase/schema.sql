@@ -8,6 +8,8 @@
 -- only call the hat_* functions below, which check PINs on the server.
 -- PINs are stored as bcrypt hashes. Pairings are never sent to anyone
 -- except the person who drew them (and the organizer's "peek" button).
+-- Wish lists are private: a kid sees only their own list and, after the
+-- draw, the list of the person they drew.
 -- =====================================================================
 
 create extension if not exists pgcrypto with schema extensions;
@@ -116,6 +118,13 @@ begin
   return null;
 end $$;
 
+create or replace function _hat_ideas_of(p_id text) returns jsonb
+language sql security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'text', body, 'link', link, 'ts', created_at)
+                            order by created_at), '[]'::jsonb)
+  from hat_ideas where person_id = p_id
+$$;
+
 create or replace function _hat_my_info(p_id text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare s hat_settings; me jsonb; r text;
@@ -123,20 +132,18 @@ begin
   select * into s from hat_settings where id = 1;
   select jsonb_build_object('id', id, 'name', name, 'household', household, 'group', grp, 'emoji', emoji)
     into me from hat_people where id = p_id;
-  if not s.draw_done then return jsonb_build_object('me', me, 'giftee', null, 'inDraw', null); end if;
+  if not s.draw_done then
+    return jsonb_build_object('me', me, 'giftee', null, 'inDraw', null, 'myIdeas', _hat_ideas_of(p_id), 'gifteeIdeas', '[]'::jsonb);
+  end if;
   select receiver into r from hat_pairs where giver = p_id;
-  if r is null then return jsonb_build_object('me', me, 'giftee', null, 'inDraw', false); end if;
-  return jsonb_build_object('me', me, 'inDraw', true, 'giftee',
-    (select jsonb_build_object('id', id, 'name', name, 'emoji', emoji, 'household', household)
-       from hat_people where id = r));
+  if r is null then
+    return jsonb_build_object('me', me, 'giftee', null, 'inDraw', false, 'myIdeas', _hat_ideas_of(p_id), 'gifteeIdeas', '[]'::jsonb);
+  end if;
+  -- Only the giftee's list is shared, and only with the person who drew them.
+  return jsonb_build_object('me', me, 'inDraw', true, 'myIdeas', _hat_ideas_of(p_id), 'gifteeIdeas', _hat_ideas_of(r),
+    'giftee', (select jsonb_build_object('id', id, 'name', name, 'emoji', emoji, 'household', household)
+                 from hat_people where id = r));
 end $$;
-
-create or replace function _hat_ideas_of(p_id text) returns jsonb
-language sql security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'text', body, 'link', link, 'ts', created_at)
-                            order by created_at), '[]'::jsonb)
-  from hat_ideas where person_id = p_id
-$$;
 
 -- Draw one pool: kids, or grown-ups if enabled. No self, no same household.
 create or replace function _hat_draw_pool(p_grp text, p_label text) returns jsonb
@@ -187,7 +194,8 @@ language sql security definer set search_path = public as $$
         'id', p.id, 'name', p.name, 'household', p.household, 'group', p.grp, 'emoji', p.emoji,
         'claimed', exists (select 1 from hat_pins x where x.person_id = p.id)) order by p.created_at)
       from hat_people p), '[]'::jsonb),
-    'ideas', coalesce((select jsonb_object_agg(p.id, _hat_ideas_of(p.id)) from hat_people p), '{}'::jsonb),
+    -- Wish lists are private: the public state only says HOW MANY ideas each person has.
+    'ideaCounts', coalesce((select jsonb_object_agg(p.id, (select count(*) from hat_ideas i where i.person_id = p.id)) from hat_people p), '{}'::jsonb),
     'draw', jsonb_build_object('done', s.draw_done, 'ts', s.draw_ts),
     'adminReady', s.admin_hash is not null,
     'emojis', to_jsonb(_hat_emojis()))

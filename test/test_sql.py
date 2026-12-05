@@ -43,8 +43,12 @@ r = rpc(c, "hat_claim", {"p_id": ch, "p_pin": "5555"}); ok(r["status"] == 409, r
 I = lambda **k: rpc(c, "hat_ideas", {"p_id": ch, "p_pin": "1234", **k})
 r = I(p_op="add", p_text="<img src=x onerror=alert(1)> Lego", p_link="javascript:alert(1)"); ok(r["ideas"][0]["link"] == "", r)
 r = I(p_op="add", p_text="Book", p_link="amazon.com/x"); ok(r["ideas"][1]["link"] == "https://amazon.com/x", r)
+first_idea = r["ideas"][0]["id"]
 r = I(p_op="add", p_text="   "); ok(r["status"] == 400, r)
-r = I(p_op="del", p_idea=r and rpc(c, "hat_state")["ideas"][ch][0]["id"]); ok(len(r["ideas"]) == 1, r)
+r = I(p_op="del", p_idea=first_idea); ok(len(r["ideas"]) == 1, r)
+st_priv = rpc(c, "hat_state")
+ok("Book" not in str(st_priv) and st_priv["ideaCounts"][ch] == 1, "state shows counts only, never idea text")
+r = rpc(c, "hat_me", {"p_id": ch, "p_pin": "1234"}); ok([i["text"] for i in r["myIdeas"]] == ["Book"] and r["gifteeIdeas"] == [], r)
 r = rpc(c, "hat_ideas", {"p_id": ch, "p_pin": "9999", "p_op": "add", "p_text": "hack"}); ok(r["status"] == 401, r)
 print("✓ admin init/check, people, PIN claim, wish list add/delete, link cleaning")
 
@@ -78,6 +82,21 @@ A("draw")
 st2 = rpc(c, "hat_state")
 ok("pairs" not in str(st2) and "receiver" not in str(st2), "state never leaks pairings")
 r = rpc(c, "hat_me", {"p_id": ch, "p_pin": "1234"}); ok(r["inDraw"] is True and r["giftee"]["name"], r)
+# the giftee's list reaches only the person who drew them
+giftee = r["giftee"]["id"]
+santa = [p for p in A("peek")["pairs"] if people[p["receiver"]]["id"] == giftee][0]
+if True:
+    gp = "7777"
+    rpc(c, "hat_claim", {"p_id": giftee, "p_pin": gp})
+    rpc(c, "hat_ideas", {"p_id": giftee, "p_pin": gp, "p_op": "add", "p_text": "Secret drone"})
+    r = rpc(c, "hat_me", {"p_id": ch, "p_pin": "1234"})
+    ok([i["text"] for i in r["gifteeIdeas"]] == ["Secret drone"], r)
+    others = [p for p in st["people"] if p["group"] == "kid" and p["id"] not in (ch, giftee)]
+    o = others[0]["id"]; rpc(c, "hat_claim", {"p_id": o, "p_pin": "8888"})
+    r = rpc(c, "hat_me", {"p_id": o, "p_pin": "8888"})
+    ok("Secret drone" not in str(r) or r["giftee"]["id"] == giftee, "only giftee's Santa sees the list")
+    ok("Secret drone" not in str(rpc(c, "hat_state")), "state never shows idea text")
+print("✓ wish lists private: own list + drawn giftee's list only")
 ok(byid[r["giftee"]["id"]]["household"] != "Camp", r)
 r = A("savePerson", person={"name": "Late"}); ok(r["status"] == 409, r)
 # adult claims, sits out

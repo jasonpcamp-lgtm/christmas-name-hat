@@ -214,6 +214,7 @@ function loadMe() {
 }
 function forgetMe() { localStorage.removeItem("hatMe"); sessionStorage.removeItem("hatMe"); S.me = null; S.myInfo = null; }
 const person = (id) => S.data.people.find((p) => p.id === id);
+function bumpCount(n) { if (S.data && S.me) { S.data.ideaCounts = S.data.ideaCounts || {}; S.data.ideaCounts[S.me.id] = n; } }
 const revealedKey = () => "hatRevealed:" + (S.me && S.me.id) + ":" + (S.data && S.data.draw.ts);
 
 async function refresh() { S.data = await api("state"); }
@@ -239,7 +240,7 @@ function hero() {
 
 /* ---------- HOME ---------- */
 function personBtn(p) {
-  const count = (S.data.ideas[p.id] || []).length;
+  const count = (S.data.ideaCounts && S.data.ideaCounts[p.id]) || 0;
   return h("button", { class: "person", onclick: () => openPin(p) },
     h("span", { class: "em", text: p.emoji || "🎁" }),
     h("span", {},
@@ -253,7 +254,7 @@ function renderHome() {
     hero(),
     h("section", { class: "card" },
       h("h2", { text: "Who are you?" }),
-      h("div", { class: "muted", text: "Tap your own name. Tapping someone else's is a Naughty List offense." }),
+      h("div", { class: "muted", text: "Tap your own name. Wish lists are top secret: you only see yours, plus the one you draw." }),
       h("div", { class: "banner " + (d.draw.done ? "go" : "wait"), text: d.draw.done
         ? "🎩 Names have been drawn! Tap your name and spin to see who you got."
         : "📝 Add your wish list now. Elf HR shakes the Name Hat soon." }),
@@ -319,7 +320,7 @@ function ideaList(list, editable) {
     h("div", { class: "txt" }, h("div", { text: it.text }),
       safeUrl(it.link) ? h("a", { href: it.link, target: "_blank", rel: "noopener noreferrer", text: "🔗 Link" }) : null),
     editable ? h("button", { class: "x", "aria-label": "Remove idea", text: "✕", onclick: async () => {
-      try { const r = await api("ideas", { ...S.me, op: "del", ideaId: it.id }); S.data.ideas[S.me.id] = r.ideas; render(); }
+      try { const r = await api("ideas", { ...S.me, op: "del", ideaId: it.id }); S.myInfo.myIdeas = r.ideas; bumpCount(r.ideas.length); render(); }
       catch (e) { toast(e.message); }
     } }) : null)));
 }
@@ -328,7 +329,7 @@ function renderMe() {
   const me = person(S.me.id);
   if (!me) { forgetMe(); S.view = "home"; return render(); }
   const info = S.myInfo || {};
-  const mine = S.data.ideas[me.id] || [];
+  const mine = info.myIdeas || [];
 
   const giftCard = h("section", { class: "card" }, h("h2", { text: "🎯 Your Secret Santa mission" }));
   if (!S.data.draw.done) {
@@ -351,11 +352,10 @@ function renderMe() {
   const form = h("form", { class: "stack", onsubmit: async (e) => {
     e.preventDefault(); if (!text.value.trim()) return toast("Type an idea first. Mind-reading is a premium elf feature.");
     addBtn.disabled = true;
-    try { const r = await api("ideas", { ...S.me, op: "add", text: text.value, link: link.value }); S.data.ideas[me.id] = r.ideas; render(); toast(pick(["Added! The elves approve.","Noted. Santa's clipboard updated.","Great idea. Very specific. Love that."])); }
+    try { const r = await api("ideas", { ...S.me, op: "add", text: text.value, link: link.value }); S.myInfo.myIdeas = r.ideas; bumpCount(r.ideas.length); render(); toast(pick(["Added! The elves approve.","Noted. Santa's clipboard updated.","Great idea. Very specific. Love that."])); }
     catch (e2) { toast(e2.message); addBtn.disabled = false; }
   } }, text, link, addBtn);
 
-  const others = S.data.people.filter((p) => p.id !== me.id);
   app.replaceChildren(
     h("div", { class: "topbar" },
       h("p", { class: "big-hi", text: `Ho ho, ${me.name}! ${me.emoji || ""}` }),
@@ -363,11 +363,8 @@ function renderMe() {
     giftCard,
     h("section", { class: "card" },
       h("h2", { text: "📝 My wish list" }),
-      h("div", { class: "muted", text: "Be specific. “Something nice” is not an idea, it's a threat." }),
+      h("div", { class: "muted", text: "🔒 Top secret: only you and whoever draws your name can see this list. Be specific. “Something nice” is not an idea, it's a threat." }),
       ideaList(mine, true), h("div", { style: "height:10px" }), form),
-    h("section", { class: "card" },
-      h("details", {}, h("summary", { text: "👀 Browse everyone's wish lists" }),
-        others.map((p) => h("div", {}, h("h3", { text: `${p.emoji || "🎁"} ${p.name}` }), ideaList(S.data.ideas[p.id] || [], false))))),
     h("footer", {}, h("button", { onclick: () => { S.view = "home"; render(); }, text: "← Back to the name list" })));
 }
 
@@ -378,7 +375,7 @@ function revealBlock(g) {
     h("div", { class: "nm", text: g.name }),
     h("div", { class: "muted", text: "Shhh. 🤫 Take that secret to the grave (or at least to gift day)." }),
     h("h3", { text: `${g.name}'s wish list` }),
-    ideaList(S.data.ideas[g.id] || [], false));
+    ideaList((S.myInfo && S.myInfo.gifteeIdeas) || [], false));
 }
 
 /* ---------- WHEEL ---------- */
