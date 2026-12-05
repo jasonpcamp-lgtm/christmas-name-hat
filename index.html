@@ -136,6 +136,7 @@ details summary{cursor:pointer;font-weight:900;padding:6px 0}
 <canvas id="confetti" aria-hidden="true"></canvas>
 <main class="wrap" id="app"><div class="loading"><div class="hat">🎩</div><p id="loadmsg">Bribing the reindeer…</p></div></main>
 
+<script src="config.js"></script>
 <script>
 "use strict";
 /* ---------- tiny helpers ---------- */
@@ -159,10 +160,26 @@ function toast(msg, ms = 2600) {
   const t = h("div", { class: "toast", role: "status", text: msg });
   document.body.append(t); setTimeout(() => t.remove(), ms);
 }
+/* All data calls go to Supabase database functions (see supabase/schema.sql). */
+const CFG = window.HAT_CONFIG || {};
+const CONFIGURED = /^(https:\/\/|http:\/\/localhost)/.test(CFG.supabaseUrl || "") && !!CFG.supabaseKey && !/PASTE/.test(CFG.supabaseKey + CFG.supabaseUrl);
+const RPC = {
+  state: () => ["hat_state", {}],
+  claim: (b) => ["hat_claim", { p_id: b.id, p_pin: b.pin }],
+  me: (b) => ["hat_me", { p_id: b.id, p_pin: b.pin }],
+  ideas: (b) => ["hat_ideas", { p_id: b.id, p_pin: b.pin, p_op: b.op, p_text: b.text ?? null, p_link: b.link ?? null, p_idea: b.ideaId ?? null }],
+  admin: (b) => { const { op, pin, ...rest } = b; return ["hat_admin", { p_pin: pin ?? null, p_op: op, p_data: rest }]; },
+};
 async function api(route, body) {
-  const r = await fetch("/api/" + route, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
+  const [fn, args] = RPC[route](body || {});
+  const headers = { "content-type": "application/json", apikey: CFG.supabaseKey };
+  if (!String(CFG.supabaseKey).startsWith("sb_")) headers.Authorization = "Bearer " + CFG.supabaseKey;
+  let r;
+  try { r = await fetch(CFG.supabaseUrl.replace(/\/+$/, "") + "/rest/v1/rpc/" + fn, { method: "POST", headers, body: JSON.stringify(args), cache: "no-store" }); }
+  catch { throw Object.assign(new Error("Can't reach the North Pole. Check your connection."), { status: 0 }); }
   let d; try { d = await r.json(); } catch { d = { error: "The elves dropped the response. Try again." }; }
-  if (!r.ok || d.error) { const e = new Error(d.error || "Something went sideways."); e.status = r.status; throw e; }
+  if (!r.ok) throw Object.assign(new Error((d && (d.message || d.error)) || "Something went sideways."), { status: r.status });
+  if (d && d.error) throw Object.assign(new Error(d.error), { status: d.status });
   return d;
 }
 const safeUrl = (u) => (/^https:\/\//i.test(u || "") ? u : null);
@@ -584,6 +601,11 @@ function render() {
 }
 
 (async function boot() {
+  if (!CONFIGURED) {
+    app.replaceChildren(h("section", { class: "card" }, h("h2", { text: "🔧 Almost there, Elf HR" }),
+      h("p", { class: "muted", text: "This app isn't connected to its Supabase database yet. Open config.js in the GitHub repo and paste in your Supabase project URL and publishable (anon) key. See the README for the 3-minute setup." })));
+    return;
+  }
   try {
     await refresh();
     const saved = loadMe();
