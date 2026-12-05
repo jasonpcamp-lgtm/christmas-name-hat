@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0f3d2e">
+<meta http-equiv="Cache-Control" content="no-cache">
 <title>The Christmas Name Hat</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎩</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -136,7 +137,7 @@ details summary{cursor:pointer;font-weight:900;padding:6px 0}
 <canvas id="confetti" aria-hidden="true"></canvas>
 <main class="wrap" id="app"><div class="loading"><div class="hat">🎩</div><p id="loadmsg">Bribing the reindeer…</p></div></main>
 
-<script src="config.js"></script>
+<script src="config.js?v=2"></script>
 <script>
 "use strict";
 /* ---------- tiny helpers ---------- */
@@ -161,6 +162,7 @@ function toast(msg, ms = 2600) {
   document.body.append(t); setTimeout(() => t.remove(), ms);
 }
 /* All data calls go to Supabase database functions (see supabase/schema.sql). */
+const PAGE_VERSION = 2;
 const CFG = window.HAT_CONFIG || {};
 const CONFIGURED = /^(https:\/\/|http:\/\/localhost)/.test(CFG.supabaseUrl || "") && !!CFG.supabaseKey && !/PASTE/.test(CFG.supabaseKey + CFG.supabaseUrl);
 const RPC = {
@@ -605,6 +607,15 @@ function render() {
   }
   try {
     await refresh();
+    // If the database expects a newer page than this cached copy, fetch a fresh copy once.
+    if ((S.data.appVersion || 0) > PAGE_VERSION) {
+      const want = "v" + S.data.appVersion;
+      if (sessionStorage.getItem("hatReloaded") !== want) {
+        sessionStorage.setItem("hatReloaded", want);
+        location.replace(location.pathname + "?v=" + S.data.appVersion + "&t=" + Date.now());
+        return;
+      }
+    }
     const saved = loadMe();
     if (saved && person(saved.id)) {
       try { S.myInfo = await api("me", saved); S.me = saved; S.view = "me"; } catch { forgetMe(); }

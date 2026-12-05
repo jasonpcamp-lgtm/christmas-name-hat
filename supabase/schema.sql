@@ -198,6 +198,8 @@ language sql security definer set search_path = public as $$
     'ideaCounts', coalesce((select jsonb_object_agg(p.id, (select count(*) from hat_ideas i where i.person_id = p.id)) from hat_people p), '{}'::jsonb),
     'draw', jsonb_build_object('done', s.draw_done, 'ts', s.draw_ts),
     'adminReady', s.admin_hash is not null,
+    'appVersion', 2,           -- bump when the page changes; older cached pages reload themselves
+    'ideas', '{}'::jsonb,       -- empty on purpose: keeps very old cached pages from crashing
     'emojis', to_jsonb(_hat_emojis()))
   from hat_settings s where s.id = 1
 $$;
